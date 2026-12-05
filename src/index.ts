@@ -198,6 +198,20 @@ app.post(media('stream/:direction/:recordId'), (request: Request, response: Resp
     response.status(200).send(items[index]);
 });
 
+/// client settings ///
+// The demo stores no settings: backups are accepted and dropped, so the app always gets an empty copy.
+app.get(media('clientSettings'), (_request: Request, response: Response) => {
+    response.status(200).send({ payload: null, transferRevision: 0 });
+});
+
+app.put(media('clientSettings'), (_request: Request, response: Response) => {
+    response.sendStatus(204);
+});
+
+app.delete(media('clientSettings'), (_request: Request, response: Response) => {
+    response.sendStatus(204);
+});
+
 /// register homepage ///
 app.get('/register', (_request: Request, response: Response) => {
     response.sendFile('src/static/register.html', { root: '.' });
