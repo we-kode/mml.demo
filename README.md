@@ -55,9 +55,9 @@ Routes are accepted with and without version segment, e.g. `/api/media/record/li
 
 ### Livestreams
 
-The livestreams are defined in `src/media_data.ts`. Real time with WebRTC is not part of the demo: the WHEP endpoint answers with `503`, so the app falls back to HLS by itself, like a listener outside a network with real time. The HLS playlists play short loops of `public/livestreams` endlessly by the clock, so all devices hear the same part. They lag about 12 seconds behind, a real server lags 1 to 3 seconds. The offline livestream answers with `404`.
+The livestreams are defined in `src/media_data.ts`. Real time with WebRTC is not part of the demo: the WHEP endpoint answers with `503`, so the app falls back to HLS by itself, like a listener outside a network with real time. The HLS playlists play short loops of `public/livestreams` endlessly by the clock, so all devices hear the same part. They lag about three segments behind, 12 seconds with the segments of 4 seconds; a real server lags 1 to 3 seconds. The offline livestream answers with `404`.
 
-The hub `/hub/livestream` speaks SignalR with long polling. It sends the loudness after `SubscribeLevels`: changing values for the livestreams with sound and video, silence for the livestream with silence. It sends no states, the states come with the list.
+The hub `/hub/livestream` speaks SignalR with long polling. It sends the loudness after `SubscribeLevels`: changing values for the livestreams with sound and video, silence for livestreams marked `silent`. It sends no states, the states come with the list.
 
 The loops were created with ffmpeg, e.g. for the loop with sound and the loop with video:
 

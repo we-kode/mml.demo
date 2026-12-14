@@ -204,18 +204,28 @@ type Livestream = typeof livestreams[number];
 
 const separator = '\x1e';
 const liveSegments = 4;
-const loops = new Map(livestreams.filter(livestream => livestream.loop).map(livestream => {
-    const lines = fs.readFileSync(`public/livestreams/${livestream.loop}/index.m3u8`, 'utf8').split(/\r?\n/);
-    const segments = lines.flatMap((line, i) => line.startsWith('#EXTINF:') ? [parseFloat(line.slice(8))] : []);
-    return [livestream.recordId, { folder: livestream.loop!, segments, length: segments.reduce((sum, duration) => sum + duration, 0) }];
+const whepPath = '/livestream/webrtc/live/{id}/whep';
+const hlsPath = '/livestream/hls/live/{id}/index.m3u8';
+const route = (path: string) => path.replace('{id}', ':id');
+
+// Loops of the livestreams, which are online and send.
+const loops = new Map(livestreams.filter(livestream => livestream.loop && livestream.state === 2).map(livestream => {
+    const segments = fs.readFileSync(`public/livestreams/${livestream.loop}/index.m3u8`, 'utf8').split(/\r?\n/)
+        .filter(line => line.startsWith('#EXTINF:')).map(line => parseFloat(line.slice(8)));
+    return [livestream.recordId, {
+        folder: livestream.loop!,
+        silent: livestream.silent === true,
+        segments,
+        length: segments.reduce((sum, duration) => sum + duration, 0),
+        targetDuration: Math.ceil(Math.max(...segments)),
+    }];
 }));
 
-const info = ({ loop: _loop, ...livestream }: Livestream) => livestream;
-const sending = (id: unknown) => livestreams.find(livestream => livestream.recordId === id && livestream.state === 2 && loops.has(id as string));
+const info = ({ loop: _loop, silent: _silent, ...livestream }: Livestream) => livestream;
 
 // Plays the loop endlessly as live playlist with the segments, which were sent last by the wall clock.
 function livePlaylist(id: string) {
-    const { segments, length } = loops.get(id)!;
+    const { segments, length, targetDuration } = loops.get(id)!;
     const count = segments.length;
     const now = Date.now() / 1000;
     const wraps = Math.floor(now / length);
@@ -230,7 +240,7 @@ function livePlaylist(id: string) {
     const lines = [
         '#EXTM3U',
         '#EXT-X-VERSION:3',
-        `#EXT-X-TARGETDURATION:${Math.ceil(Math.max(...segments))}`,
+        `#EXT-X-TARGETDURATION:${targetDuration}`,
         `#EXT-X-MEDIA-SEQUENCE:${first}`,
         `#EXT-X-DISCONTINUITY-SEQUENCE:${Math.floor((first - 1) / count)}`,
     ];
@@ -246,13 +256,17 @@ function livePlaylist(id: string) {
 }
 
 app.get(media('livestream/capabilities'), (_request: Request, response: Response) => {
-    response.status(200).send({ whep: '/livestream/webrtc/live/{id}/whep', hls: '/livestream/hls/live/{id}/index.m3u8' });
+    response.status(200).send({ whep: whepPath, hls: hlsPath });
 });
 
 app.post(media('livestream/list'), (request: Request, response: Response) => {
     const items = byFilter(livestreams, livestream => livestream.title, request.query.filter).map(info);
-    const skip = Math.max(0, parseInt(request.query.skip?.toString() ?? '0') || 0);
-    const take = Math.max(0, parseInt(request.query.take?.toString() ?? '100') || 100);
+    const number = (value: unknown, fallback: number) => {
+        const parsed = parseInt(value?.toString() ?? '');
+        return Number.isNaN(parsed) ? fallback : Math.max(0, parsed);
+    };
+    const skip = number(request.query.skip, 0);
+    const take = number(request.query.take, 100);
     response.status(200).send({ items: items.slice(skip, skip + take), totalCount: items.length });
 });
 
@@ -266,20 +280,21 @@ app.get(media('livestream/:id'), (request: Request, response: Response) => {
 });
 
 // Real time is not part of the demo: the app falls back to HLS like outside a network with real time.
-app.post('/livestream/webrtc/live/:id/whep', (_request: Request, response: Response) => {
+app.post(route(whepPath), (_request: Request, response: Response) => {
     response.sendStatus(503);
 });
 
-app.get('/livestream/hls/live/:id/index.m3u8', (request: Request, response: Response) => {
-    if (!sending(request.params.id)) {
+app.get(route(hlsPath), (request: Request, response: Response) => {
+    const id = request.params.id as string;
+    if (!loops.has(id)) {
         response.sendStatus(404);
         return;
     }
-    response.status(200).set('Cache-Control', 'no-cache').contentType('application/vnd.apple.mpegurl').send(livePlaylist(request.params.id as string));
+    response.status(200).set('Cache-Control', 'no-cache').contentType('application/vnd.apple.mpegurl').send(livePlaylist(id));
 });
 
-app.get('/livestream/hls/live/:id/:segment', (request: Request, response: Response) => {
-    const loop = sending(request.params.id) && loops.get(request.params.id as string);
+app.get(route(hlsPath).replace('index.m3u8', ':segment'), (request: Request, response: Response) => {
+    const loop = loops.get(request.params.id as string);
     const segment = /^(\d+)\.ts$/.exec(request.params.segment as string);
     if (!loop || !segment || +segment[1] >= loop.segments.length) {
         response.sendStatus(404);
@@ -291,21 +306,26 @@ app.get('/livestream/hls/live/:id/:segment', (request: Request, response: Respon
 /// livestream hub (SignalR with long polling) ///
 interface HubConnection {
     started: boolean,
-    handshaken: boolean,
     queue: string[],
     poll?: Response,
+    pollTimer?: NodeJS.Timeout,
     flushTimer?: NodeJS.Timeout,
     lastSeen: number,
     levels: Map<string, NodeJS.Timeout>,
 }
 
 const hubConnections = new Map<string, HubConnection>();
+const maxQueuedMessages = 200;
 
-function flush(connection: HubConnection) {
+// Ends the waiting poll with the queued messages, or without content.
+function answerPoll(connection: HubConnection, status = 200) {
     const poll = connection.poll;
+    clearTimeout(connection.pollTimer);
+    connection.poll = undefined;
     if (poll && connection.queue.length > 0) {
-        connection.poll = undefined;
-        poll.status(200).contentType('text/plain').send(connection.queue.splice(0).join(''));
+        poll.status(status).contentType('text/plain').send(connection.queue.splice(0).join(''));
+    } else {
+        poll?.status(status).end();
     }
 }
 
@@ -313,12 +333,17 @@ function flush(connection: HubConnection) {
 function scheduleFlush(connection: HubConnection) {
     connection.flushTimer ??= setTimeout(() => {
         connection.flushTimer = undefined;
-        flush(connection);
-    }, 250);
+        if (connection.poll) {
+            answerPoll(connection);
+        }
+    }, 500);
 }
 
 function sendToHub(connection: HubConnection, message: object) {
     connection.queue.push(JSON.stringify(message) + separator);
+    if (connection.queue.length > maxQueuedMessages) {
+        connection.queue.shift();
+    }
     scheduleFlush(connection);
 }
 
@@ -329,20 +354,20 @@ function closeHub(token: string) {
     }
     connection.levels.forEach(timer => clearInterval(timer));
     clearTimeout(connection.flushTimer);
-    connection.poll?.sendStatus(204);
+    connection.queue = [];
+    answerPoll(connection, 204);
     hubConnections.delete(token);
 }
 
 // Sends changing loudness for livestreams with sound and silence for the others 20 times per second.
 function subscribeLevels(connection: HubConnection, id: string) {
-    const livestream = sending(id);
-    if (!livestream || connection.levels.has(id)) {
+    const loop = loops.get(id);
+    if (!loop || connection.levels.has(id)) {
         return;
     }
-    const silent = livestream.loop === 'silence';
     connection.levels.set(id, setInterval(() => {
-        const level = silent ? 0 : 0.35 + 0.3 * Math.abs(Math.sin(Date.now() / 700)) + 0.1 * Math.random();
-        const bands = Array.from({ length: 8 }, (_, band) => silent ? 0 : level * (0.4 + 0.6 * Math.random()) * (1 - band / 12));
+        const level = loop.silent ? 0 : 0.35 + 0.3 * Math.abs(Math.sin(Date.now() / 700)) + 0.1 * Math.random();
+        const bands = Array.from({ length: 8 }, (_, band) => level * (0.4 + 0.6 * Math.random()) * (1 - band / 12));
         sendToHub(connection, { type: 1, target: 'LIVESTREAM_LEVELS', arguments: [{ id, level, bands }] });
     }, 50));
 }
@@ -353,7 +378,7 @@ setInterval(() => {
 
 app.post('/hub/livestream/negotiate', (_request: Request, response: Response) => {
     const token = randomUUID();
-    hubConnections.set(token, { started: false, handshaken: false, queue: [], lastSeen: Date.now(), levels: new Map() });
+    hubConnections.set(token, { started: false, queue: [], lastSeen: Date.now(), levels: new Map() });
     response.status(200).send({
         negotiateVersion: 1,
         connectionId: randomUUID(),
@@ -374,15 +399,13 @@ app.get('/hub/livestream', (request: Request, response: Response) => {
         response.status(200).end();
         return;
     }
+    clearTimeout(connection.pollTimer);
     connection.poll?.status(200).end();
     connection.poll = response;
-    scheduleFlush(connection);
-    setTimeout(() => {
-        if (connection.poll === response) {
-            connection.poll = undefined;
-            response.status(200).end();
-        }
-    }, 20000);
+    connection.pollTimer = setTimeout(() => answerPoll(connection), 20000);
+    if (connection.queue.length > 0) {
+        scheduleFlush(connection);
+    }
 });
 
 app.post('/hub/livestream', express.text({ type: () => true }), (request: Request, response: Response) => {
@@ -400,10 +423,9 @@ app.post('/hub/livestream', express.text({ type: () => true }), (request: Reques
         } catch {
             continue;
         }
-        if (!connection.handshaken) {
-            connection.handshaken = true;
-            connection.queue.push('{}' + separator);
-            scheduleFlush(connection);
+        // The handshake is the only message without a type.
+        if (message.type === undefined) {
+            sendToHub(connection, {});
             continue;
         }
         if (message.type === 7) {

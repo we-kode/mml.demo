@@ -167,15 +167,17 @@ export const languages: Array<Language> = [
         name: 'Latin'
     },
 ];
+
 interface Livestream {
     recordId: string,
     title: string,
     state: number,
     kind: number,
     loop?: string,
+    silent?: boolean,
 }
 
-/// Livestreams with their state (1 offline, 2 online), kind (0 audio, 1 video) and the folder of their HLS loop in `public/livestreams`.
+/// Livestreams with their state (1 offline, 2 online), kind (0 audio, 1 video), the folder of their HLS loop in `public/livestreams` and whether it is silent.
 export const livestreams: Array<Livestream> = [
     {
         recordId: 'b6f3c1d2-7a4e-4f0b-9c3d-1e2f3a4b5c61',
@@ -190,6 +192,7 @@ export const livestreams: Array<Livestream> = [
         state: 2,
         kind: 0,
         loop: 'silence',
+        silent: true,
     },
     {
         recordId: 'b6f3c1d2-7a4e-4f0b-9c3d-1e2f3a4b5c63',
