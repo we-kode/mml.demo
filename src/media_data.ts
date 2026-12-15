@@ -167,3 +167,44 @@ export const languages: Array<Language> = [
         name: 'Latin'
     },
 ];
+
+interface Livestream {
+    recordId: string,
+    title: string,
+    state: number,
+    kind: number,
+    loop?: string,
+    silent?: boolean,
+}
+
+/// Livestreams with their state (1 offline, 2 online), kind (0 audio, 1 video), the folder of their HLS loop in `public/livestreams` and whether it is silent.
+export const livestreams: Array<Livestream> = [
+    {
+        recordId: 'b6f3c1d2-7a4e-4f0b-9c3d-1e2f3a4b5c61',
+        title: 'Choir live',
+        state: 2,
+        kind: 0,
+        loop: 'sound',
+    },
+    {
+        recordId: 'b6f3c1d2-7a4e-4f0b-9c3d-1e2f3a4b5c62',
+        title: 'Break in the hall',
+        state: 2,
+        kind: 0,
+        loop: 'silence',
+        silent: true,
+    },
+    {
+        recordId: 'b6f3c1d2-7a4e-4f0b-9c3d-1e2f3a4b5c63',
+        title: 'Evening service',
+        state: 1,
+        kind: 0,
+    },
+    {
+        recordId: 'b6f3c1d2-7a4e-4f0b-9c3d-1e2f3a4b5c64',
+        title: 'Camera of the stage',
+        state: 2,
+        kind: 1,
+        loop: 'video',
+    },
+];

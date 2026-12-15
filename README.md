@@ -49,8 +49,24 @@ The demo serves fixed demo data for the following features of the app:
 - One record with a cover (`public/covers`).
 - Newest and common artists and common genres on the Android Auto home screen.
 - Loading single records to continue the last playback and checking records by checksum when importing `.mml` files.
+- Livestreams: one online with sound, one online with silence, one offline and one with video, see below.
 
-Routes are accepted with and without version segment, e.g. `/api/media/record/list` and `/api/v2.0/media/record/list`. Announcements, sharing, livestreams and offline-only features are not part of the demo.
+Routes are accepted with and without version segment, e.g. `/api/media/record/list` and `/api/v2.0/media/record/list`. Announcements, sharing and offline-only features are not part of the demo.
+
+### Livestreams
+
+The livestreams are defined in `src/media_data.ts`. Real time with WebRTC is not part of the demo: the WHEP endpoint answers with `503`, so the app falls back to HLS by itself, like a listener outside a network with real time. The HLS playlists play short loops of `public/livestreams` endlessly by the clock, so all devices hear the same part. They lag about three segments behind, 12 seconds with the segments of 4 seconds; a real server lags 1 to 3 seconds. The offline livestream answers with `404`.
+
+The hub `/hub/livestream` speaks SignalR with long polling. It sends the loudness after `SubscribeLevels`: changing values for the livestreams with sound and video, silence for livestreams marked `silent`. It sends no states, the states come with the list.
+
+The loops were created with ffmpeg, e.g. for the loop with sound and the loop with video:
+
+```bash
+ffmpeg -ss 60 -t 23.9 -i public/songs/<checksum> -vn -c:a aac -b:a 96k -ar 48000 -ac 2 -f hls -hls_time 4 -hls_list_size 0 -hls_segment_filename "public/livestreams/sound/%d.ts" public/livestreams/sound/index.m3u8
+ffmpeg -f lavfi -i testsrc2=size=640x360:rate=25 -f lavfi -i sine=frequency=440:sample_rate=48000 -t 16 -c:v libx264 -profile:v baseline -pix_fmt yuv420p -b:v 400k -g 50 -sc_threshold 0 -c:a aac -b:a 64k -ac 2 -f hls -hls_time 4 -hls_list_size 0 -hls_segment_filename "public/livestreams/video/%d.ts" public/livestreams/video/index.m3u8
+```
+
+The server reads the durations from `index.m3u8`. Keep the loops a little shorter than a multiple of `-hls_time`, otherwise ffmpeg adds a last segment of a few milliseconds.
 
 ## Development
 
