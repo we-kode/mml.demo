@@ -3,7 +3,7 @@ import express, { Request, Response } from 'express';
 import fs from 'fs';
 import https from 'https';
 import { demoClient, regToken } from './demo_reg_data';
-import { albums, artists, genres, languages, livestreams, records } from './media_data';
+import { albums, artists, genres, languages, livestreams, records, transcripts } from './media_data';
 
 type Record = typeof records[number];
 
@@ -33,7 +33,7 @@ function namesOf<T>(source: T[], idOf: (item: T) => string, nameOf: (item: T) =>
 
 function filterRecords(request: Request): Record[] {
     const data = request.body ?? {};
-    let items = byFilter(records, record => record.title, request.query.filter);
+    let items = byFilter(records, record => `${record.title}\n${transcripts[record.recordId] ?? ''}`, request.query.filter);
     const tags: [keyof Record, string[]][] = [
         ['artist', namesOf(artists, a => a.artistId, a => a.name, data.artists, data.artistNames)],
         ['album', namesOf(albums, a => a.albumId, a => a.albumName, data.albums, data.albumNames)],
@@ -109,6 +109,29 @@ app.get(media('record/cover/:fileName'), (request: Request, response: Response) 
         return;
     }
     response.status(200).contentType('image/jpeg').sendFile(`public/covers/${fileName}`, { root: '.' });
+});
+
+app.get(media('record/:recordId/transcript'), (request: Request, response: Response) => {
+    const text = transcripts[request.params.recordId as string];
+    if (!text) {
+        response.sendStatus(404);
+        return;
+    }
+    response.status(200).send({ recordId: request.params.recordId, rawText: text, text });
+});
+
+app.get(media('record/:recordId/similar'), (request: Request, response: Response) => {
+    const record = records.find(record => record.recordId === request.params.recordId);
+    if (!record) {
+        response.sendStatus(404);
+        return;
+    }
+    response.status(200).send(page(records.filter(other => other.recordId !== record.recordId && other.genre === record.genre).slice(0, 20)));
+});
+
+/// ai ///
+app.get(media('ai/status'), (_request: Request, response: Response) => {
+    response.status(200).send({ enabled: true, semanticSearch: false, vectorStoreAvailable: false });
 });
 
 app.get(media('record/:recordId'), (request: Request, response: Response) => {
