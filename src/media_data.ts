@@ -10,6 +10,7 @@ interface Record {
     albumId?: string,
     cover?: string,
     checksum: string,
+    hasTranscript?: boolean,
 };
 
 
@@ -25,6 +26,7 @@ export const records: Array<Record> = [
         cover: 'demo-cover-avemr.jpg',
         date: '2009-01-01T01:00:00Z',
         duration: 325000.0,
+        hasTranscript: true,
     },
     {
         recordId: 'e2f5be1d-edc3-48ad-8cd2-b3bb7bc615d8',
@@ -37,6 +39,7 @@ export const records: Array<Record> = [
         albumId: 'a7c47d39-3240-4fb2-94a6-f3c6fe98ed44',
         date: '2009-01-01T02:00:00Z',
         duration: 134000.0,
+        hasTranscript: true,
     },
     {
         recordId: '637a5820-b979-4f68-ac6e-ce242228d9f3',
@@ -208,3 +211,29 @@ export const livestreams: Array<Livestream> = [
         loop: 'video',
     },
 ];
+
+/** Prepared texts of the records with transcript, keyed by record id. */
+export const transcripts: { [recordId: string]: string } = {
+    'f32a22cc-ae16-4b12-a5d8-ebb74b24ef1d': [
+        '[Verse]',
+        'Ave Maria, gratia plena,',
+        'Dominus tecum.',
+        'Benedicta tu in mulieribus,',
+        'et benedictus fructus ventris tui, Jesus.',
+        '',
+        '[Verse]',
+        'Sancta Maria, Mater Dei,',
+        'ora pro nobis peccatoribus,',
+        'nunc et in hora mortis nostrae.',
+        'Amen.',
+    ].join('\n'),
+    'e2f5be1d-edc3-48ad-8cd2-b3bb7bc615d8': [
+        '[Verse]',
+        'Cantate Domino canticum novum,',
+        'cantate Domino omnis terra.',
+        '',
+        '[Verse]',
+        'Cantate Domino et benedicite nomini eius,',
+        'annuntiate de die in diem salutare eius.',
+    ].join('\n'),
+};
