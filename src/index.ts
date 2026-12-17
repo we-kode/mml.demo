@@ -34,15 +34,17 @@ function namesOf<T>(source: T[], idOf: (item: T) => string, nameOf: (item: T) =>
 function filterRecords(request: Request): Record[] {
     const data = request.body ?? {};
     let items = byFilter(records, record => `${record.title}\n${transcripts[record.recordId] ?? ''}`, request.query.filter);
-    const tags: [keyof Record, string[]][] = [
-        ['artist', namesOf(artists, a => a.artistId, a => a.name, data.artists, data.artistNames)],
-        ['album', namesOf(albums, a => a.albumId, a => a.albumName, data.albums, data.albumNames)],
-        ['genre', namesOf(genres, g => g.genreId, g => g.name, data.genres, data.genreNames)],
-        ['language', namesOf(languages, l => l.languageId, l => l.name, data.languages)],
+    // the last value tells whether records matching none of the names are returned
+    const inverted: string[] = Array.isArray(data.inverted) ? data.inverted : [];
+    const tags: [keyof Record, string[], boolean][] = [
+        ['artist', namesOf(artists, a => a.artistId, a => a.name, data.artists, data.artistNames), inverted.includes('artists')],
+        ['album', namesOf(albums, a => a.albumId, a => a.albumName, data.albums, data.albumNames), inverted.includes('albums')],
+        ['genre', namesOf(genres, g => g.genreId, g => g.name, data.genres, data.genreNames), inverted.includes('genres')],
+        ['language', namesOf(languages, l => l.languageId, l => l.name, data.languages), inverted.includes('languages')],
     ];
-    for (const [key, names] of tags) {
+    for (const [key, names, invert] of tags) {
         if (names.length > 0) {
-            items = items.filter(record => names.includes(record[key] as string));
+            items = items.filter(record => names.includes(record[key] as string) !== invert);
         }
     }
 
@@ -74,6 +76,12 @@ app.post(identity('connect/token'), (_request: Request, response: Response) => {
 
 app.post(identity('client/removeRegistration'), (_request: Request, response: Response) => {
     response.sendStatus(200);
+});
+
+/// groups ///
+// the demo has one group, so the app offers no groups to hide
+app.get(media('group/mine'), (_request: Request, response: Response) => {
+    response.status(200).send([{ id: '6c0b5a3e-2f4e-4f7c-9a51-0d6f1a3b9e21', name: 'Demo', isDefault: true }]);
 });
 
 /// records ///
