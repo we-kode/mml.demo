@@ -74,6 +74,11 @@ app.post(identity('connect/token'), (_request: Request, response: Response) => {
     response.status(200).send({ access_token: '142e3d7e-d8c3-48b2-b0b6-3e50eca7e704' });
 });
 
+// The demo records no consent, but accepts it, so the app does not send it again.
+app.post(identity('client/consent'), (_request: Request, response: Response) => {
+    response.sendStatus(204);
+});
+
 app.post(identity('client/removeRegistration'), (_request: Request, response: Response) => {
     response.sendStatus(200);
 });
