@@ -70,7 +70,7 @@ The server reads the durations from `index.m3u8`. Keep the loops a little shorte
 
 ## Development
 
-The demo requires Node.js 24.
+The demo requires Node.js 24.24 or later.
 
 ```bash
 npm install
