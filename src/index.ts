@@ -70,6 +70,16 @@ app.post(identity('client/register/:token'), (request: Request, response: Respon
     response.sendStatus(403);
 });
 
+// The demo has no admin, so every registration is approved at once.
+app.get(identity('client'), (_request: Request, response: Response) => {
+    response.status(200).send({ registered: true, approved: true });
+});
+
+// The demo issues nonces, but does not check them.
+app.get(identity('client/nonce'), (_request: Request, response: Response) => {
+    response.status(200).set('Cache-Control', 'no-store').send({ nonce: randomUUID() });
+});
+
 app.post(identity('connect/token'), (_request: Request, response: Response) => {
     response.status(200).send({ access_token: '142e3d7e-d8c3-48b2-b0b6-3e50eca7e704' });
 });

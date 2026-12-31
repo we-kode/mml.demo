@@ -43,7 +43,7 @@ If you not registered the device yet, then visit `https://<domain>:<port>` and f
 
 The demo serves fixed demo data for the following features of the app:
 
-- Registration, login and removing the registration.
+- Registration, login and removing the registration. New devices are approved at once, nonces are issued but not checked.
 - Records with search, filters by artist, album, genre, language and date, and the folder view.
 - Streaming with next, previous, shuffle and repeat.
 - One record with a cover (`public/covers`).
